@@ -1,0 +1,112 @@
+# Лаб 13 — Автомат тест үүсгэлт: Pynguin, Hypothesis, LLM
+
+F.CSA313 — Программ хангамжийн чанарын баталгаа ба тест (2026)
+
+- **Оюутан:** Бямбажавын Отгонсүх (Б.Отгонсүх)
+- **Оюутны код:** B242270021
+- **Бай модуль:** `calc.py` — лабын турш өөрчлөөгүй (`git diff Starter HEAD -- calc.py` хоосон)
+
+## Орчин
+
+```
+$ python3 --version
+Python 3.12.16
+$ pip freeze | grep -iE "pynguin|hypothesis|pytest|mutmut"
+hypothesis==6.170.36
+mutmut==3.10.0
+pynguin==0.48.0
+pytest==8.4.2
+pytest-cov==7.1.0
+```
+
+---
+
+## Хэсэг A — Pynguin (хайлтад суурилсан)
+
+```bash
+export PYNGUIN_DANGER_AWARE=1
+pynguin --project-path . --module-name calc --output-path tests_pynguin --maximum-search-time 60
+pytest tests_pynguin --cov=calc --cov-branch --cov-report=term-missing --cov-report=json:results/cov-pynguin.json
+python covpct.py results/cov-pynguin.json
+```
+
+| Хэмжүүр | Үр дүн |
+|---|---|
+| Үүссэн тест | 25 (`tests_pynguin/test_calc.py`) → **23 passed, 2 xfailed** (`results/pytest-pynguin.txt`) |
+| Line | **39/39 = 100.0%** (`results/covpct-pynguin.txt`) |
+| Branch | **30/30 = 100.0%** |
+| Pynguin-ий дотоод хамралт | 0.9818 (`pynguin-report/statistics.csv` — bytecode түвшний өөрийн хэмжүүр) |
+
+### Үүссэн тестүүдийн ажиглалт
+
+- **`test_22`** — `scholarship(gpa_val=4, credits=14.999999999999998, has_violation=None) == 70`. Хайлт `credits >= 15` заагийн яг доорх float утгыг олсон нь гайхалтай — гэхдээ assertion нь «одоо 70 буцааж байна» гэсэн **regression** бүртгэл. Энэ удаад спецтэй таарч байгаа ч, хэрэв код буруу байсан бол буруу утгыг мөн адил «зөв» гэж хадгалах байсан.
+- **`test_1`** — `gpa(scores={True}) == pytest.approx(0.0)`. `True` нь 1 гэж тооцогдож "F" болно. `test_3`, `test_5`, `test_13` нь `gpa(scores=b"\xd9!\xe9")` гэх мэт `bytes` дамжуулж ValueError хүлээдэг (байт бүр 0–255 тоо болох ба 100-аас их байт агуулсан тул). Хүн ийм оролт бичихгүй.
+- **`test_4`** — `scholarship(gpa_val=2, credits=4137.04, has_violation=b"\x92\xdb}...")` — зөрчлийн тугт `bytes`, кредитэд 4137.04. `test_8` дотор `total_score(lab=complex(1254.0149, -751.5418), quiz1={}, quiz2="Wo\r...")`.
+- **Хүний бичсэн тестээс ялгаа:** нэр утгагүй (`test_8`, `var_124`); зорилго, тайлбаргүй; давхардал олон (`test_8` ба `test_18` бараг ижил, `test_4` ба `test_17` эхлэл нь ижил); зааг утгуудыг (59.99/60, 89.99/90) зориуд сонгоогүй, хайлтаар олдсон санамсаргүй float-ууд (`8.681628332147131`); assertion бүр кодын **одоогийн** гаралтыг хуулсан.
+
+### Pynguin өөрөө xfail тавьсан нь
+
+`test_14` ба `test_24`-д Pynguin `@pytest.mark.xfail(strict=True)` тавьсан. Жишээ нь `test_14` нь `calc_.letter_grade(score=lambda *args, **kwargs: 552)` дуудна — `score < 0` харьцуулалт функц ба тоо хооронд хийгдэж `TypeError` гарна. Pynguin энэ exception-ийг хүлээгдсэн ValueError биш, «гэнэтийн» гэж үзээд тестийг xfail болгодог. `test_24` нь `total_score(att=calc_.scholarship, lab=(), ...)` — мөн `TypeError`. Энэ нь **алдаа олсон гэсэн үг биш**: спецэд зөвхөн тоон оролт тодорхойлогдсон, функц дамжуулах нь утгагүй оролт.
+
+### Pynguin нуугдсан алдааг олсон уу? — Үгүй
+
+25 тестийн аль нь ч `lab`-ийг 41–50 мужид өгөөгүй: `total_score`-ийн бүх дуудлагад `lab=False` (0), `lab=-1809`, `lab=813`, `lab=8.68...` эсвэл `complex`/`tuple` гэх мэт утгагүй төрөл байна. Аль ч тест алдаатай зан төлөвийг (жишээ нь `lab=45`-ыг хүлээн авах, эсвэл 100-аас их нийлбэр) «зөв» гэж assert хийгээгүй — тийм оролт үүсээгүй. Олсон байсан ч Pynguin-д oracle байхгүй тул `assert var == 110` гэж алдааг бэхжүүлэх байсан.
+
+**Хамралт 100% гэдэг нь юу гэсэн үг вэ?** `calc.py`-гийн мөр бүр, салаа бүр (алдаатай `lab > 50` мөр ч) ядаж нэг удаа ажилласан гэсэн үг — алдааг илрүүлсэн гэсэн үг биш. Алдаатай мөр ажилласан ч зөв oracle-тэй (спецээс гаргасан хүлээгдэж буй утга) тулгаагүй, мөн 41–50 гэсэн «чухал» оролт сонгогдоогүй тул алдаа нуугдмал үлдсэн. Хамралт нь «тест хаана ажилласан»-ыг, харин алдаа илрүүлэх чадвар нь «оролт + oracle»-ийг хэмждэг.
+
+---
+
+## Хэсэг B — Hypothesis (шинж чанарт суурилсан)
+
+Файл: `tests_hypothesis/test_properties.py` — 15 тест, 6 өөр төрлийн шинж чанар:
+
+| # | Тест | Төрөл |
+|---|---|---|
+| 1 | `test_letter_grade_in_valid_set` | Гаралтын олонлог |
+| 2 | `test_letter_grade_monotonic` | Монотон |
+| 3 | `test_letter_grade_out_of_range_raises` | Алдааны гэрээ |
+| 4 | `test_gpa_in_range` | Муж / инвариант |
+| 5 | `test_gpa_metamorphic_permutation_and_duplication` | Метаморф |
+| 6 | `test_gpa_empty_raises` | Алдааны гэрээ |
+| 7 | `test_scholarship_output_set` | Гаралтын олонлог |
+| 8 | `test_scholarship_monotonic_in_gpa` | Монотон |
+| 9 | `test_scholarship_violation_always_zero` | Инвариант |
+| 10 | `test_scholarship_invalid_input_raises` | Алдааны гэрээ (gpa доод/дээд, credits доод) |
+| 11 | `test_total_score_always_0_100` | Муж / инвариант (5 талбарыг бүгдийг −5..60-аас) |
+| 12 | `test_total_score_invalid_field_raises` | Алдааны гэрээ — att, quiz1, quiz2, exam (доод ба дээд тал) |
+| 13 | `test_total_score_lab_below_0_raises` | Алдааны гэрээ — lab доод тал |
+| 14 | `test_total_score_lab_above_40_raises` | Алдааны гэрээ — lab дээд тал |
+| 15 | `test_total_score_is_sum_in_spec` | Oracle (хүчинтэй мужид = нийлбэр) |
+
+Алдааны гэрээг талбар бүрд «НЭГ талбар мужаас гадуур, бусад нь хүчинтэй» байдлаар шалгасан. Бүх талбарыг зэрэг өргөн мужаас үүсгэвэл ихэнх жишээ өөр талбарын шалгалтаар ValueError өгч, `lab` = 41..50 + бусад нь хүчинтэй хослол ховор гардаг.
+
+### Олдсон алдаа — хумисан (shrink) сөрөг жишээнүүд
+
+`pytest tests_hypothesis 2>&1 | tee results/hypothesis-bug.txt` → **2 failed, 13 passed**:
+
+```
+E       Failed: DID NOT RAISE <class 'ValueError'>
+E       Failing test case: test_total_score_lab_above_40_raises(
+E           att=0,  # or any other generated value
+E           lab=41,
+E           quiz1=0,  # or any other generated value
+E           quiz2=0,  # or any other generated value
+E           exam=0,  # or any other generated value
+E       )
+E           These lines were always and only run by failing test cases:
+E               .../calc.py:64
+```
+
+```
+E       AssertionError: total_score=101 > 100
+E       Failing test case: test_total_score_always_0_100(
+E           att=1, lab=50, quiz1=10, quiz2=10, exam=30,
+E       )
+E       Highest target score: 110
+```
+
+**Алдааны тайлбар:** `calc.py`-гийн 63-р мөрөнд `if lab < 0 or lab > 50:` гэж шалгадаг, гэтэл спецификаци болон алдааны мессеж (64-р мөр) нь «Лаб 0-40». Тиймээс `lab` = 41..50 хүлээн авагдана:
+1. Хүчингүй оролтод ValueError гарахгүй — Hypothesis заагийн яг дараагийн утга `lab=41` хүртэл хумисан. «Always and only run by failing test cases: calc.py:64» гэсэн мөр нь эдгээр жишээнд л алдааны мессежийн мөр ажиллаагүй гэдгийг заана.
+2. «Буцаах утга ҮРГЭЛЖ 0-100» гэрээ зөрчигдөнө — хамгийн ихдээ 10+50+10+10+30 = **110** (`Highest target score: 110`). Hypothesis `att`-ийг 10-аас 1 хүртэл багасгаж, 100-аас яг давсан 101-ийн жишээ өгсөн.
+
+**Анзаарсан зүйл:** `test_total_score_always_0_100` анхдагч 100 жишээтэй үед алдааг олохгүй байсан — 5 хувьсагч бүгд хүчинтэй мужид байх ба нийлбэр > 100 болох магадлал маш бага. `@settings(max_examples=1000)` ба `target(result)` (targeted PBT — гаралтыг ихэсгэх тийш чиглүүлэх) нэмсний дараа ажиллуулалт бүрд олдсон. Зөвхөн хүчинтэй 0..40 мужаас үүсгэсэн шинж чанар (`test_total_score_is_sum_in_spec`) алдааг хэзээ ч олохгүй — тэр нь ногоон.
