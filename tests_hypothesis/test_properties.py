@@ -12,7 +12,7 @@
 import math
 
 import pytest
-from hypothesis import given, settings, target, strategies as st
+from hypothesis import example, given, settings, target, strategies as st
 
 import calc
 
@@ -28,6 +28,12 @@ wide = st.integers(min_value=-5, max_value=60)
 
 # Спецификацийн дагуух хүчинтэй муж
 SPEC_RANGES = {"att": (0, 10), "lab": (0, 40), "quiz1": (0, 10), "quiz2": (0, 10), "exam": (0, 30)}
+
+BUG = pytest.mark.xfail(
+    strict=True,
+    reason="НУУЦ АЛДАА: calc.total_score нь lab>50 үед л ValueError өгдөг (спец: лаб 0-40). calc.py-г засахгүй.",
+)
+
 
 # ---------------------------------------------------------------- letter_grade
 # 1. Гаралтын олонлог
@@ -121,6 +127,8 @@ def _outside(field):
 # 2. Муж / инвариант: буцаах утга ҮРГЭЛЖ 0-100 (5 талбарыг бүгдийг өргөн мужаас)
 # Анхдагч 100 жишээнд «бүгд хүчинтэй + нийлбэр > 100» хослол ховор тул олдохгүй байсан ->
 # max_examples нэмж, target()-ээр (targeted PBT) их үр дүн рүү чиглүүлэв.
+@BUG
+@example(att=1, lab=50, quiz1=10, quiz2=10, exam=30)
 @settings(max_examples=1000)
 @given(att=wide, lab=wide, quiz1=wide, quiz2=wide, exam=wide)
 def test_total_score_always_0_100(att, lab, quiz1, quiz2, exam):
@@ -152,6 +160,8 @@ def test_total_score_lab_below_0_raises(data, lab):
 
 
 # 3c. lab — дээд тал (> 40)
+@BUG
+@example(att=0, lab=41, quiz1=0, quiz2=0, exam=0)
 @given(att=st.integers(0, 10), lab=st.integers(41, 60), quiz1=st.integers(0, 10),
        quiz2=st.integers(0, 10), exam=st.integers(0, 30))
 def test_total_score_lab_above_40_raises(att, lab, quiz1, quiz2, exam):

@@ -110,3 +110,18 @@ E       Highest target score: 110
 2. «Буцаах утга ҮРГЭЛЖ 0-100» гэрээ зөрчигдөнө — хамгийн ихдээ 10+50+10+10+30 = **110** (`Highest target score: 110`). Hypothesis `att`-ийг 10-аас 1 хүртэл багасгаж, 100-аас яг давсан 101-ийн жишээ өгсөн.
 
 **Анзаарсан зүйл:** `test_total_score_always_0_100` анхдагч 100 жишээтэй үед алдааг олохгүй байсан — 5 хувьсагч бүгд хүчинтэй мужид байх ба нийлбэр > 100 болох магадлал маш бага. `@settings(max_examples=1000)` ба `target(result)` (targeted PBT — гаралтыг ихэсгэх тийш чиглүүлэх) нэмсний дараа ажиллуулалт бүрд олдсон. Зөвхөн хүчинтэй 0..40 мужаас үүсгэсэн шинж чанар (`test_total_score_is_sum_in_spec`) алдааг хэзээ ч олохгүй — тэр нь ногоон.
+
+### Сөрөг жишээг тогтоосон нь (@example + xfail)
+
+Hypothesis санамсаргүй жишээ үүсгэдэг бөгөөд `.hypothesis/` сан `.gitignore`-д орсон тул багшийн clone дээр сөрөг жишээ дахин олдох баталгаагүй. Тиймээс хоёр тестэд:
+
+```python
+@pytest.mark.xfail(strict=True, reason="НУУЦ АЛДАА: calc.total_score нь lab>50 үед л ValueError өгдөг (спец: лаб 0-40). calc.py-г засахгүй.")
+@example(att=0, lab=41, quiz1=0, quiz2=0, exam=0)          # test_total_score_lab_above_40_raises
+@example(att=1, lab=50, quiz1=10, quiz2=10, exam=30)       # test_total_score_always_0_100
+```
+
+`@example` нь тухайн жишээг ажиллуулалт бүрд заавал шалгуулна; `strict=True` нь алдаа засагдвал тест `XPASS` болж унах тул «алдаа засагдсан, тэмдгийг ав» гэж өөрөө анхааруулна.
+
+`pytest tests_hypothesis --cov=calc --cov-branch ...` → **13 passed, 2 xfailed** (`results/pytest-hypothesis.txt`)
+`covpct.py results/cov-hypothesis.json` → **Line 39/39 = 100.0%, Branch 30/30 = 100.0%**
