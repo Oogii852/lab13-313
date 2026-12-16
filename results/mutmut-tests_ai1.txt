@@ -1,0 +1,5 @@
+# mutmut 3.10 — багц: tests_ai1/
+47.26 mutations/second
+## Төлөв бүрийн тоо
+    107 killed
+## Амьд үлдсэн мутантууд
