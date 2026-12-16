@@ -125,3 +125,41 @@ Hypothesis санамсаргүй жишээ үүсгэдэг бөгөөд `.hyp
 
 `pytest tests_hypothesis --cov=calc --cov-branch ...` → **13 passed, 2 xfailed** (`results/pytest-hypothesis.txt`)
 `covpct.py results/cov-hypothesis.json` → **Line 39/39 = 100.0%, Branch 30/30 = 100.0%**
+
+---
+
+## Хэсэг C — LLM: хоёр AI туслахын уралдаан
+
+Хоёр AI-д ижил prompt өгсөн. Prompt, загвар, огноо: `prompts/ai1.md`, `prompts/ai2.md`.
+
+- **AI 1 — Claude** (Anthropic, Claude Opus 5.5, Claude Code), 2026-12-09
+- **AI 2 — ChatGPT** (OpenAI, chatgpt.com), 2026-12-10
+
+### Засварын бүртгэл (улаан тест бүрийг спецификацитай тулгасан)
+
+Түүхий (засваргүй) хариултын гаралт: `results/ai1-raw-red.txt` (1 failed, 47 passed), `results/ai2-raw-red.txt` (1 failed, 55 passed).
+
+| AI | Тест | Алдааны мөр | Аль нь буруу | Юу хийсэн |
+|---|---|---|---|---|
+| Claude | `test_total_score_out_of_range_raises[args3]` — `total_score(5, 41, 5, 5, 15)` | `Failed: DID NOT RAISE <class 'ValueError'>` | **Код** (спец: лаб 0-40, код `lab > 50`) | Устгаагүй, `xfail(strict=True)` |
+| Claude (2-р давт.) | `test_total_score_lab_above_40_raises[41/45/50]`, `test_total_score_max_inputs_at_most_100` | `DID NOT RAISE` / `assert 110 <= 100` | **Код** | Бичихдээ шууд `xfail(strict=True)` |
+| ChatGPT | `test_total_score_invalid[0-41-0-0-0]` | `Failed: DID NOT RAISE <class 'ValueError'>` | **Код** | Устгаагүй, `xfail(strict=True)` |
+| ChatGPT | Анхны хариултын импорт `from grade_module import ...` | (ажиллуулбал `ModuleNotFoundError`) | **AI** — модулийн нэрийг зохиосон (hallucination) | Ажиллуулахаас өмнө `from calc import ...` болгож ЗАССАН |
+| ChatGPT | Анхны хариулт файлын дундаас таслагдсан | — | **AI** | Бүтэн кодыг дахин авсан |
+| ChatGPT (2-р давт.) | Хариултад `import` мөр байгаагүй | (ажиллуулбал `NameError: pytest`) | **AI** | Импортыг нэмж ЗАССАН |
+| ChatGPT (2-р давт.) | `test_total_score_error_messages[args3-Лаб 0-40 хооронд]` (`lab=41`), `test_total_score_lab_50_must_raise_error` | `DID NOT RAISE` | **Код** | `xfail(strict=True)` |
+
+Хасах шаардлагатай буруу хүлээгдэж буй утга (жишээ нь `letter_grade(89.99)`-ийг "A" гэх мэт) аль ч AI-д гараагүй. ChatGPT-ийн hallucination нь тестийн утгад биш, орчны таамаглалд (модулийн нэр, импорт) гарсан. Мөн ChatGPT «2 алдаа илэрнэ» гэж дүгнэсэн нь буруу — `lab > 50` гэсэн НЭГ алдаа бий, «нийт 110» нь түүний үр дагавар.
+
+### Хэмжүүрээр давтсан нь
+
+| Багц | Тест | Line | Branch | `pytest` |
+|---|---|---|---|---|
+| AI 1 өмнө (`cov-ai1-before.json`) | 48 | 39/39 = 100.0% | 30/30 = 100.0% | 47 passed, 1 xfailed |
+| AI 1 дараа (`cov-ai1-after.json`) | 71 | 39/39 = 100.0% | 30/30 = 100.0% | 66 passed, 5 xfailed |
+| AI 2 өмнө (`cov-ai2-before.json`) | 56 | 39/39 = 100.0% | 30/30 = 100.0% | 55 passed, 1 xfailed |
+| AI 2 дараа (`cov-ai2-after.json`) | 76 | 39/39 = 100.0% | 30/30 = 100.0% | 73 passed, 3 xfailed |
+
+Эхний давталтын дараа хоёр AI-гийн аль алинд нь term-missing-ийн `Missing` багана **хоосон** байсан — AI-д хэлэх дутуу мөр байгаагүй. Тиймээс давталтын хэмжүүрээр mutmut-ийн амьд үлдсэн мутантуудыг өгсөн (prompt-ууд `prompts/`-д): алдааны мессежийг шалгаагүй, `lab > 50` → `lab >= 50` зааг, ChatGPT-д `gpa_val = 0` зааг. Хамралт давталтын өмнө ба дараа ижил 100% байгаа нь хамралт энэ үе шатанд ялгаа гаргах хэмжүүр байхаа больсныг харуулна.
+
+**AI нуугдсан алдааг олсон уу? — Хоёулаа ТИЙМ**, эхний давталтаас. Учир нь prompt-д docstring-спецификаци байсан: AI хүлээгдэж буй утгыг кодоос биш спецээс («лаб 0-40») авч, `lab = 41` тест бичсэн. Спецгүйгээр зөвхөн кодыг өгвөл AI `lab > 50`-ийг л зөв гэж үзээд `lab = 51`-ийг алдаа гэж шалгах байсан — Pynguin-ий адил кодын одоогийн зан төлөвийг хуулна. ChatGPT-ийн `test_total_score_never_exceeds_100` нь хүчинтэй `(10, 40, 10, 10, 30)`-г ашигласан тул «≤ 100» гэрээг зөрчих жишээг (lab = 50) өгөөгүй; Claude-ийн 2-р давталтын `(10, 50, 10, 10, 30)` тест нь түүнийг барьсан.
